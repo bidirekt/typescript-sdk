@@ -32,6 +32,9 @@ trap 'failed=$?; cleanup' EXIT
 # dash and busybox ash skip the EXIT trap when a signal kills the shell.
 trap 'exit 1' HUP INT TERM
 
+# generate resolves @bidirekt/typescript-sdk from its build, as the unit tests' pretest does.
+npm run build --prefix "$dir/../../../.." --workspace @bidirekt/typescript-sdk >/dev/null
+
 compose up -d --wait
 
 # docker compose run reads all of a stdin that is not a terminal, such as a script piped to sh.
