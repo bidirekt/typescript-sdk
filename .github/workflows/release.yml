@@ -13,8 +13,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Check the tag matches both package versions
         run: |
+          # shellcheck disable=SC2016 # the single quotes hold JavaScript, whose template literals must reach node unexpanded
           node -e '
             const read = (dir) => JSON.parse(fs.readFileSync(`packages/${dir}/package.json`, "utf8"));
             const runtime = read("typescript-sdk");
@@ -34,8 +37,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+          package-manager-cache: false
       # Trusted publishing needs npm 11.5.1+, and dist-tags with OIDC need 11.21.0+.
-      - run: npm install --global npm@11.21.2
+      - run: npm install --global npm@11.21.2 # zizmor: ignore[adhoc-packages] the npm version trusted publishing needs, pinned exactly
       - run: npm ci
       - run: npm run build
       - name: Publish to npm
