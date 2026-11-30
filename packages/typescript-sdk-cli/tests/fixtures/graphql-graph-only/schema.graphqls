@@ -13,6 +13,7 @@ type Query {
   petCount: Int!
   status: String
   statuses: [Status!]!
+  search: [SearchResult!]!
 }
 
 type Mutation {
@@ -25,6 +26,12 @@ type Pet @key(fields: "id") {
   status: Status!
   bornAt: DateTime!
   reviews(first: Int): [Review!]!
+}
+
+union SearchResult = Pet | Toy
+
+type Toy {
+  name: String
 }
 
 type Review {

@@ -1,11 +1,12 @@
 #!/bin/sh
-# Publishes the expected.yaml of every success fixture, with the *.graphqls beside it, to a throwaway broker, one participant per fixture.
-# Proves the broker accepts what generate writes, then checks two GraphQL consumers against a subgraph's SDL.
+# Generates every success fixture into its contracts/ and publishes it, with the *.graphqls beside it, to a throwaway broker, one participant per fixture.
+# Proves the broker accepts what generate writes, then checks GraphQL consumers against a subgraph's SDL.
 # COMPOSE_PROJECT_NAME picks the compose project (default typescript-sdk-e2e).
 set -eu
 
 dir=$(cd "$(dirname "$0")" && pwd)
 fixtures=$(cd "$dir/../fixtures" && pwd)
+generate=$(cd "$dir/../../src" && pwd)/cli.ts
 project=${COMPOSE_PROJECT_NAME:-typescript-sdk-e2e}
 
 compose() {
@@ -18,14 +19,24 @@ cli() {
 
 failed=0
 cleanup() {
+  # compose.yaml requires E2E_WORKSPACE; unset means mktemp failed, so nothing was created.
+  [ -n "${E2E_WORKSPACE:-}" ] || return 0
   if [ "$failed" != 0 ]; then
     compose logs broker
   fi
   compose down -v --remove-orphans
+  rm -rf "$E2E_WORKSPACE"
 }
 trap 'failed=$?; cleanup' EXIT
 # dash and busybox ash skip the EXIT trap when a signal kills the shell.
 trap 'exit 1' HUP INT TERM
+
+E2E_WORKSPACE=$(mktemp -d)
+export E2E_WORKSPACE
+cp -R "$fixtures"/. "$E2E_WORKSPACE"
+
+# generate resolves @bidirekt/typescript-sdk from its build, as the unit tests' pretest does.
+npm run build --prefix "$dir/../../../.." --workspace @bidirekt/typescript-sdk >/dev/null
 
 compose up -d --wait
 
@@ -33,14 +44,16 @@ compose up -d --wait
 BIDIREKT_API_KEY=$(compose run --rm -T setup </dev/null)
 export BIDIREKT_API_KEY
 
-# The fixture folder's contract files, relative to the cli service's working directory.
-contract_files() {
-  printf '%s/expected.yaml\n' "$1"
-  for schema in "$fixtures/$1"/*.graphqls; do
-    if [ -e "$schema" ]; then
-      printf '%s/%s\n' "$1" "$(basename "$schema")"
-    fi
-  done
+# Generates the fixture's contracts/generated.yaml, then publishes from the fixture's folder: contracts/ alone, or with the subgraph's SDL.
+publish() {
+  fixture=$1
+  shift
+  (cd "$E2E_WORKSPACE/$fixture" && node "$generate" generate 2>&1) || return
+  schemas=$(cd "$E2E_WORKSPACE/$fixture" && ls -- *.graphqls 2>/dev/null) || true
+  if [ -n "$schemas" ]; then
+    set -- contracts/ $schemas "$@"
+  fi
+  compose run --rm -T -w "/workspace/$fixture" cli publish "$@" 2>&1 </dev/null
 }
 
 published=0
@@ -50,7 +63,7 @@ for expected in "$fixtures"/*/expected.yaml; do
   participant=e2e_$(printf '%s' "$fixture" | tr - _)
 
   if output=$(cli create-participant "$participant") &&
-    output=$(cli publish $(contract_files "$fixture") --participant "$participant" --version 1); then
+    output=$(publish "$fixture" --participant "$participant" --version 1); then
     published=$((published + 1))
     echo "ok $fixture"
   else
@@ -68,7 +81,7 @@ consumer=graphql-consumer-handlers
 consumer_participant=e2e_$(printf '%s' "$consumer" | tr - _)
 if ! output=$(cli create-environment production) ||
   ! output=$(cli create-participant petstore_api) ||
-  ! output=$(cli publish $(contract_files "$provider") --participant petstore_api --version 1) ||
+  ! output=$(publish "$provider" --participant petstore_api --version 1) ||
   ! output=$(cli record-deployment petstore_api --version 1 --environment production); then
   echo "FAIL deploy $provider as petstore_api"
   printf '%s\n' "$output" | sed 's/^/  /'
@@ -87,9 +100,9 @@ petstore_api (1, deployed):
   Pet.name — $consumer_participant doesn't accept null, but petstore_api may provide null (3 places)
     → $consumer_participant: handle null in the code, then mark it nullable
     → petstore_api: stop providing null there
-      · mutation adoptPet returns at \"\$.name\" (petstore_api: Pet.name)
-      · query pet returns at \"\$.name\" (petstore_api: Pet.name)
-      · query pets returns at \"\$[].name\" (petstore_api: Pet.name)"
+      · mutation adoptPet returns at \"\$.name\"
+      · query pet returns at \"\$.name\"
+      · query pets returns at \"\$[].name\""
 case $output in
   *"$expected_break"*)
     echo "ok $consumer cannot be deployed against $provider"
@@ -111,11 +124,11 @@ if output=$(cli can-i-deploy "$enum_participant" --version 1 --environment produ
   exit 1
 fi
 
-# The block's title is the consumer's schema the break sits in, StatusOrNull; the type the consumer reads is Status.
-expected_enum_break="— $enum_participant reads it as Status, but petstore_api provides String
+# The block's title is the root field's coordinate, Query.status, never the consumer's schema StatusOrNull; the type the consumer reads is Status.
+expected_enum_break="Query.status — $enum_participant reads it as Status, but petstore_api provides String
     → $enum_participant: read it as String
     → petstore_api: provide it as Status there
-      · query status returns at \"\$\" (petstore_api: Query.status)"
+      · query status returns at \"\$\""
 case $output in
   *"as StatusOrNull"*)
     echo "FAIL $enum_consumer against $provider: the break names the type StatusOrNull"
@@ -128,6 +141,47 @@ case $output in
   *)
     echo "FAIL $enum_consumer against $provider: expected the break"
     printf '%s\n' "$expected_enum_break" | sed 's/^/  /'
+    echo "got"
+    printf '%s\n' "$output" | sed 's/^/  /'
+    exit 1
+    ;;
+esac
+
+typename_consumer=graphql-consumer-typename
+typename_participant=e2e_$(printf '%s' "$typename_consumer" | tr - _)
+if ! output=$(cli can-i-deploy "$typename_participant" --version 1 --environment production); then
+  echo "FAIL $typename_consumer cannot be deployed against $provider"
+  printf '%s\n' "$output" | sed 's/^/  /'
+  exit 1
+fi
+echo "ok $typename_consumer can be deployed against $provider"
+
+renamed_provider=graphql-graph-renamed-type
+if ! output=$(publish "$renamed_provider" --participant petstore_api --version 2) ||
+  ! output=$(cli record-deployment petstore_api --version 2 --environment production); then
+  echo "FAIL deploy $renamed_provider as petstore_api"
+  printf '%s\n' "$output" | sed 's/^/  /'
+  exit 1
+fi
+
+if output=$(cli can-i-deploy "$typename_participant" --version 1 --environment production); then
+  echo "FAIL $typename_consumer can be deployed against $renamed_provider"
+  printf '%s\n' "$output" | sed 's/^/  /'
+  exit 1
+fi
+
+expected_typename_break="petstore_api (2, deployed):
+  SearchHit.__typename — $typename_participant reads \"Pet\", but petstore_api doesn't provide it
+    → $typename_participant: stop reading \"Pet\"
+    → petstore_api: provide \"Pet\" there
+      · query search returns at \"\$[].__typename\" (petstore_api: SearchResult.__typename)"
+case $output in
+  *"$expected_typename_break"*)
+    echo "ok $typename_consumer cannot be deployed against $renamed_provider"
+    ;;
+  *)
+    echo "FAIL $typename_consumer against $renamed_provider: expected the break"
+    printf '%s\n' "$expected_typename_break" | sed 's/^/  /'
     echo "got"
     printf '%s\n' "$output" | sed 's/^/  /'
     exit 1

@@ -20,7 +20,7 @@ With decorators, your app imports them at runtime, so install them as a regular 
 npm install @bidirekt/typescript-sdk
 ```
 
-Their types need TypeScript 5.0 or later. GraphQL contracts need the Bidirekt CLI and broker 0.4.0 or later.
+Their types need TypeScript 5.0 or later. GraphQL contracts need the Bidirekt CLI and broker 0.4.0 or later, and `__typename` the broker 0.5.0. `bidirekt validate` and `bidirekt publish` without file arguments need the CLI 0.5.0.
 
 ## Quickstart
 
@@ -522,17 +522,17 @@ You never edit `contracts/generated.yaml` by hand: the next `generate` writes ov
 
 ```sh
 npx @bidirekt/typescript-sdk-cli generate
-bidirekt validate contracts/generated.yaml
-bidirekt validate contracts/generated.yaml --participant petstore_ts --environment production
-bidirekt publish contracts/generated.yaml --participant petstore_ts --version 1.4.0
+bidirekt validate
+bidirekt validate --participant petstore_ts --environment production
+bidirekt publish --participant petstore_ts --version 1.4.0
 bidirekt can-i-deploy petstore_ts --version 1.4.0 --environment production
 # deploy
 bidirekt record-deployment petstore_ts --version 1.4.0 --environment production
 ```
 
-`validate` without `--participant` and `--environment` checks only the file; with them, it also compares the file with what is deployed in that environment. When `can-i-deploy` reports a break, fix the annotation or the type in the code and generate again.
+Without file arguments, `validate` and `publish` read the `contracts/` folder of the current directory. `validate` without `--participant` and `--environment` checks only the file; with them, it also compares the file with what is deployed in that environment. When `can-i-deploy` reports a break, fix the annotation or the type in the code and generate again.
 
-A subgraph, a service that declares its graph with `@BidirektGraph` or `@bidirekt graph`, validates and publishes its own GraphQL schema together with the contract: `bidirekt validate contracts/generated.yaml src/schema.graphql`, and the same two files in `publish`. `contracts/generated.yaml` alone fails with `graph "petstore_graph" without a GraphQL schema`.
+A subgraph, a service that declares its graph with `@BidirektGraph` or `@bidirekt graph`, validates and publishes its own GraphQL schema together with the contract: `bidirekt validate contracts/ src/schema.graphql`, and the same in `publish`. `contracts/` alone fails with `graph "petstore_graph" without a GraphQL schema`.
 
 A package of your workspace, which npm links into `node_modules`, is read as your code when its `types` or `exports` point at its source. A class, interface or type reached through its built `.d.ts` stops `generate`.
 
@@ -624,6 +624,8 @@ A call that reads a GraphQL interface both on the interface and on the types tha
 A `union` names each schema of the field's union once, by one key, and nothing else; a tag names each member by its name in the contract, never a list or a map. It applies to the union of the field, of its items or of its values (`Array<Card | Pix>`), and `null` and `undefined` in the type still make them `nullable` or `optional`.
 
 In a GraphQL contract, `@BidirektGraphqlField` takes the place of `@BidirektField` on a field that needs GraphQL's own options, and `@bidirekt graphql field` that of `@bidirekt field`. They take the options above, plus `scalar: 'DateTime'`, a custom scalar that replaces the field's type and is written as `type: scalar, name: DateTime`, and `arguments: ReviewsArgs`, the schema of the arguments the call passes to the field, as `first` in `reviews(first: 10)`. In a tag, `scalar=DateTime` and `arguments=ReviewsArgs`. A field takes one of the two, never both.
+
+A call that reads the type name declares a field `__typename` with the names it reads as a string literal type, `__typename: 'Pet'` or `__typename: 'Pet' | 'Toy'`, with `@BidirektField` or `@bidirekt field`. It is written as `type: enum` with `members: ["Pet", "Toy"]`, and breaks when the provider renames a type the call reads.
 
 ### Types
 
