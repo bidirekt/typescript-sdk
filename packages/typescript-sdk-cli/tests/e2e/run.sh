@@ -8,9 +8,6 @@ dir=$(cd "$(dirname "$0")" && pwd)
 fixtures=$(cd "$dir/../fixtures" && pwd)
 generate=$(cd "$dir/../../src" && pwd)/cli.ts
 project=${COMPOSE_PROJECT_NAME:-typescript-sdk-e2e}
-E2E_WORKSPACE=$(mktemp -d)
-export E2E_WORKSPACE
-cp -R "$fixtures"/. "$E2E_WORKSPACE"
 
 compose() {
   docker compose -p "$project" -f "$dir/compose.yaml" "$@"
@@ -22,6 +19,8 @@ cli() {
 
 failed=0
 cleanup() {
+  # compose.yaml requires E2E_WORKSPACE; unset means mktemp failed, so nothing was created.
+  [ -n "${E2E_WORKSPACE:-}" ] || return 0
   if [ "$failed" != 0 ]; then
     compose logs broker
   fi
@@ -31,6 +30,10 @@ cleanup() {
 trap 'failed=$?; cleanup' EXIT
 # dash and busybox ash skip the EXIT trap when a signal kills the shell.
 trap 'exit 1' HUP INT TERM
+
+E2E_WORKSPACE=$(mktemp -d)
+export E2E_WORKSPACE
+cp -R "$fixtures"/. "$E2E_WORKSPACE"
 
 # generate resolves @bidirekt/typescript-sdk from its build, as the unit tests' pretest does.
 npm run build --prefix "$dir/../../../.." --workspace @bidirekt/typescript-sdk >/dev/null
