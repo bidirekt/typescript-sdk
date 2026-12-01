@@ -33,8 +33,6 @@ export function sideBlocksToMerged(
   } else {
     block.operations = operationsToMerged(
       blocks.flatMap(({ operations }) => operations),
-      provider,
-      addConflict,
     )
   }
   return { block, errors: [...errors.values()] }
@@ -59,54 +57,22 @@ function graphsToMerged(
   return first
 }
 
-function operationsToMerged(
-  operations: Array<Operation>,
-  provider: string,
-  addConflict: (conflict: Conflict) => void,
-): Array<Operation> {
-  const merged: Array<Operation> = []
-  for (const group of Map.groupBy(operations, operationToKey).values()) {
-    const [first, ...others] = group
-    const operation = `${first.kind} ${first.name} consumed from "${provider}"`
-    for (const other of others) {
-      const conflicts = [
-        usesToConflict('arguments', first, other, operation),
-        usesToConflict('returns', first, other, operation),
-      ]
-      for (const conflict of conflicts) {
-        if (conflict !== undefined) {
-          addConflict(conflict)
-        }
-      }
-    }
-    merged.push(first)
-  }
-  return merged
+function operationsToMerged(operations: Array<Operation>): Array<Operation> {
+  return [...Map.groupBy(operations, operationToKey).values()].map((group) => ({
+    ...group[0],
+    arguments: usesToDistinct(
+      group.flatMap((operation) => operation.arguments),
+    ),
+    returns: usesToDistinct(group.flatMap(({ returns }) => returns)),
+  }))
 }
 
-function usesToConflict(
-  use: 'arguments' | 'returns',
-  first: Operation,
-  other: Operation,
-  operation: string,
-): Conflict | undefined {
-  const firstUse: SchemaUse | undefined = first[use]
-  const otherUse: SchemaUse | undefined = other[use]
-  if (firstUse?.schema === otherUse?.schema) {
-    return undefined
-  }
-  if (firstUse === undefined || otherUse === undefined) {
-    return {
-      message: `${use} of ${operation} is declared in one handler and not in another: declare the same ${use} in every handler`,
-      first: firstUse?.location ?? first.location,
-      other: otherUse?.location ?? other.location,
-    }
-  }
-  return {
-    message: `${use} of ${operation} is declared as ${firstUse.schema} and ${otherUse.schema}: declare the same ${use} in every handler`,
-    first: firstUse.location,
-    other: otherUse.location,
-  }
+function usesToDistinct<TUse extends SchemaUse | null>(
+  uses: Array<TUse>,
+): Array<TUse> {
+  return [...Map.groupBy(uses, (use) => use?.schema).values()].map(
+    ([first]) => first,
+  )
 }
 
 function operationToKey(operation: Operation): string {

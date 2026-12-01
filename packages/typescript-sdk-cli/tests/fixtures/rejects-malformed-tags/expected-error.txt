@@ -10,5 +10,5 @@ pets.ts:42 cannot read "Pet[] as" as a body: write "<schema>", "<schema>[]" or "
 pets.ts:47 "@bidirekt response" needs a "@bidirekt rest provides" or "@bidirekt rest consumes" tag in the same comment
 pets.ts:52 "@bidirekt" needs a keyword: use rest, request, response, graphql, arguments, returns, graph, schema or field
 pets.ts:53 unknown tag "@bidirekt handles": use rest, request, response, graphql, arguments, returns, graph, schema or field
-pets.ts:58 cannot read "Status" in "@bidirekt schema": write "name=<name>"
+pets.ts:58 cannot read "Status" in "@bidirekt schema": write "<key>=<value>" with key name or graphqlType
 pets.ts:66 response status "0200" must be written as 200

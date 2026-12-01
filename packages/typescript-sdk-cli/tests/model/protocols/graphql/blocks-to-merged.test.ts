@@ -3,9 +3,25 @@ import { describe, it } from 'node:test'
 import type {
   GraphqlBlock,
   Operation,
+  SchemaUse,
 } from '../../../../src/model/protocols/graphql/contract.ts'
 import { sideBlocksToMerged } from '../../../../src/model/protocols/graphql/blocks-to-merged.ts'
 import type { SideBlock } from '../../../../src/protocols.ts'
+
+function returnsAt(file: string, schema: string): SchemaUse {
+  return { schema, location: { file, line: 3 } }
+}
+
+function argumentsAt(file: string, schema: string): SchemaUse {
+  return { schema, location: { file, line: 4 } }
+}
+
+function argumentsOf(file: string, schema?: string): SchemaUse | null {
+  if (schema === undefined) {
+    return null
+  }
+  return argumentsAt(file, schema)
+}
 
 function pet(
   file: string,
@@ -15,14 +31,9 @@ function pet(
   const operation: Operation = {
     kind: 'query',
     name: 'pet',
-    returns: { schema: returns, location: { file, line: 3 } },
+    arguments: [argumentsOf(file, argumentsSchema)],
+    returns: [returnsAt(file, returns)],
     location: { file, line: 2 },
-  }
-  if (argumentsSchema !== undefined) {
-    operation.arguments = {
-      schema: argumentsSchema,
-      location: { file, line: 4 },
-    }
   }
   return { provider: 'petstore_api', block: { operations: [operation] } }
 }
@@ -63,42 +74,29 @@ describe('sideBlocksToMerged', () => {
     )
   })
 
-  it('rejects handlers whose returns differ, at both returns', () => {
-    const { errors } = sideBlocksToMerged([
-      pet('src/a.ts', 'MaybePet'),
-      pet('src/b.ts', 'Pet'),
-    ])
-    const message =
-      'returns of query pet consumed from "petstore_api" is declared as MaybePet and Pet: declare the same returns in every handler'
-    assert.deepEqual(errors, [
-      { message, location: { file: 'src/a.ts', line: 3 } },
-      { message, location: { file: 'src/b.ts', line: 3 } },
-    ])
-  })
-
-  it('rejects handlers whose arguments differ, at both arguments', () => {
-    const { errors } = sideBlocksToMerged([
-      pet('src/a.ts', 'Pet', 'PetArgs'),
+  it('joins the distinct returns and arguments of handlers that read the same field', () => {
+    const { block, errors } = sideBlocksToMerged([
+      pet('src/a.ts', 'MaybePet', 'PetArgs'),
       pet('src/b.ts', 'Pet', 'PetByNameArgs'),
+      pet('src/c.ts', 'Pet'),
+      pet('src/d.ts', 'MaybePet', 'PetArgs'),
     ])
-    const message =
-      'arguments of query pet consumed from "petstore_api" is declared as PetArgs and PetByNameArgs: declare the same arguments in every handler'
-    assert.deepEqual(errors, [
-      { message, location: { file: 'src/a.ts', line: 4 } },
-      { message, location: { file: 'src/b.ts', line: 4 } },
-    ])
-  })
-
-  it('rejects arguments declared in one handler only, at the arguments and at the other handler', () => {
-    const { errors } = sideBlocksToMerged([
-      pet('src/a.ts', 'Pet', 'PetArgs'),
-      pet('src/b.ts', 'Pet'),
-    ])
-    const message =
-      'arguments of query pet consumed from "petstore_api" is declared in one handler and not in another: declare the same arguments in every handler'
-    assert.deepEqual(errors, [
-      { message, location: { file: 'src/a.ts', line: 4 } },
-      { message, location: { file: 'src/b.ts', line: 2 } },
+    assert.deepEqual(errors, [])
+    assert.deepEqual(block.operations, [
+      {
+        kind: 'query',
+        name: 'pet',
+        arguments: [
+          argumentsAt('src/a.ts', 'PetArgs'),
+          argumentsAt('src/b.ts', 'PetByNameArgs'),
+          null,
+        ],
+        returns: [
+          returnsAt('src/a.ts', 'MaybePet'),
+          returnsAt('src/b.ts', 'Pet'),
+        ],
+        location: { file: 'src/a.ts', line: 2 },
+      },
     ])
   })
 

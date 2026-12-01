@@ -542,7 +542,7 @@ A package of your workspace, which npm links into `node_modules`, is read as you
 
 | Decorator                           | Goes on    | Options                                                                        |
 | ----------------------------------- | ---------- | ------------------------------------------------------------------------------ |
-| `@BidirektSchema(options?)`         | a class    | `name`, `union`                                                                |
+| `@BidirektSchema(options?)`         | a class    | `name`, `union`, `graphqlType`                                                 |
 | `@BidirektField(options?)`          | a property | `type`, `name`, `optional`, `nullable`, `description`, `union`, see Fields     |
 | `@BidirektRestProvider(options)`    | a method   | `method`, `path`, `request`, `responses`                                       |
 | `@BidirektRestConsumer(options)`    | a method   | `provider`, `method`, `path`, `request`, `responses`                           |
@@ -556,18 +556,18 @@ With `emitDecoratorMetadata` on (NestJS, TypeORM), TypeScript keeps the imports 
 
 ### Tags
 
-| Tag                                                            | Goes above                                                                     |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `@bidirekt schema [name=<Name>] [union={...}]`                 | a class, an `interface`, an object `type` or a string `enum`                   |
-| `@bidirekt field [key=value ...]`                              | a property of a schema                                                         |
-| `@bidirekt rest provides <METHOD> <path>`                      | a function, an exported arrow function, a method or a statement (`router.get`) |
-| `@bidirekt rest consumes <provider> <METHOD> <path>`           | the same                                                                       |
-| `@bidirekt request [body]`                                     | follows `rest provides` or `rest consumes`                                     |
-| `@bidirekt response <status> [body]`                           | follows `rest provides` or `rest consumes`, once per status                    |
-| `@bidirekt graphql consumes <provider> query\|mutation <name>` | the same as `rest provides`                                                    |
-| `@bidirekt arguments <schema>`, `@bidirekt returns <type>`     | follow `graphql consumes`, see GraphQL returns                                 |
-| `@bidirekt graphql field [key=value ...]`                      | a property of a schema, in place of `field`, see Fields                        |
-| `@bidirekt graph <name>`                                       | a class or any other element: `name` is the graph the service is a subgraph of |
+| Tag                                                                 | Goes above                                                                     |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `@bidirekt schema [name=<Name>] [union={...}] [graphqlType=<Type>]` | a class, an `interface`, an object `type` or a string `enum`                   |
+| `@bidirekt field [key=value ...]`                                   | a property of a schema                                                         |
+| `@bidirekt rest provides <METHOD> <path>`                           | a function, an exported arrow function, a method or a statement (`router.get`) |
+| `@bidirekt rest consumes <provider> <METHOD> <path>`                | the same                                                                       |
+| `@bidirekt request [body]`                                          | follows `rest provides` or `rest consumes`                                     |
+| `@bidirekt response <status> [body]`                                | follows `rest provides` or `rest consumes`, once per status                    |
+| `@bidirekt graphql consumes <provider> query\|mutation <name>`      | the same as `rest provides`                                                    |
+| `@bidirekt arguments <schema>`, `@bidirekt returns <type>`          | follow `graphql consumes`, see GraphQL returns                                 |
+| `@bidirekt graphql field [key=value ...]`                           | a property of a schema, in place of `field`, see Fields                        |
+| `@bidirekt graph <name>`                                            | a class or any other element: `name` is the graph the service is a subgraph of |
 
 - A handler's comment can also declare schemas, see [Schemas in a handler's comment](#schemas-in-a-handlers-comment).
 - A tag starts a line of a `/** */` comment, and its arguments are separated by spaces. Only a `description` value is quoted (`description="Shown on the card"`), and inside the quotes it holds only ASCII letters and digits, with single spaces between words. Only a `union=` value is grouped in `{...}`, with optional spaces inside; quotes or braces anywhere else stop `generate`.
@@ -602,11 +602,23 @@ Without a request (no `request` option, no `@bidirekt request` tag), the resourc
 | a list of items or null | `{ list: Pet, nullableItems: true }`                          | `Pet?[]`                                         | `PetOrNullList` |
 | a primitive             | `'boolean'`                                                   | `boolean`                                        | `Boolean`       |
 | a named primitive       | `{ type: 'boolean', name: 'Flag' }`                           | `boolean as Flag`                                | `Flag`          |
-| a custom scalar         | `{ scalar: 'DateTime' }`                                      | `scalar:DateTime`                                | `DateTime`      |
+| a scalar                | `{ scalar: 'DateTime' }`                                      | `scalar:DateTime`                                | `DateTime`      |
 | an enum                 | `{ enum: ['AVAILABLE', 'SOLD'], name: 'Status' }`             | `enum:AVAILABLE\|SOLD as Status`                 | `Status`        |
 | a union                 | `{ union: { Pet: Pet, Owner: Owner }, name: 'SearchResult' }` | `union={Pet: Pet, Owner: Owner} as SearchResult` | `SearchResult`  |
 
 A primitive, a scalar, an enum or a union also takes the place of the schema in a nullable or a list (`{ nullable: 'integer' }`, `'string[]'`, `scalar:DateTime?[]`). Each key of a union is the name of one of its types in the provider's GraphQL schema, and its value the schema the call reads from that type. Each form but a schema returned as it is becomes a schema of the contract, with the name above, and `name` in the decorator or `as <name>` in the tag gives it another one (`{ nullable: Pet, name: 'MaybePet' }`, `Pet? as MaybePet`). They name only a schema `generate` creates: a schema returned as it is is not copied, the call references it by its own name, so `@bidirekt returns Pet as MyPet` stops `generate`. To call it `MyPet`, name the schema itself, with `@BidirektSchema({ name })` or `@bidirekt schema name=<Name>`. A primitive returned as a bare string, `'boolean'`, is always written as `Boolean`; to name it, write `{ type: 'boolean', name: 'Flag' }` in the decorator or `boolean as Flag` in the tag, and both write `Flag: {type: boolean}`. An enum or a union in a nullable or a list is a schema of its own, under the name it declares, and the nullable or the list references it under the name above: `{ nullable: { enum: ['AVAILABLE', 'SOLD'], name: 'Status' } }` and `enum:AVAILABLE|SOLD? as Status` both write `Status` and `StatusOrNull: {ref: Status, nullable: true}`. In the tag, that `as` names the enum or the union, never the nullable or the list around it. A scalar in a nullable or a list takes no name of its own: the name goes on the nullable or the list, and in the tag `as` names them.
+
+A scalar is a custom one, `DateTime`, or one of GraphQL's built-in names, `ID`, `String`, `Int`, `Float` and `Boolean`, all written as `type: scalar` with that `name`. A built-in scalar declares the exact GraphQL type the call sends or reads: `{ scalar: 'ID' }` writes `ID: {type: scalar, name: ID}`, which accepts the provider's `ID` and breaks on its `String`, while the primitive `'string'` accepts both.
+
+Several handlers can call the same query or mutation of one provider and read different fields of it, or pass different arguments. They are joined into one field of the contract, whose `returns` and `arguments` list every distinct schema the handlers declare, de-duplicated and sorted, with `~` for a handler that passes no arguments. A field with one schema is still written as a plain value. Two handlers reading `pet`, one as `PetName` with `PetArgs` and the other as `PetSummary` with no arguments, write:
+
+```yaml
+pet:
+  arguments: [~, PetArgs]
+  returns: [PetName, PetSummary]
+```
+
+Each entry is checked as if it were its own handler, so a provider that drops a field only one of them reads breaks on that field.
 
 A call that reads a GraphQL interface both on the interface and on the types that implement it, as `node(id: $id) { id ... on User { name } ... on Pet { species } }`, returns a schema with a `union`: its fields are the ones read on the interface, and `union` maps each type read with `... on` to the schema the call reads from it. `@BidirektSchema({ union: { User: UserName, Pet: PetSpecies } })` on a class `Node` with `@BidirektField() id`, or `@bidirekt schema union={User: UserName, Pet: PetSpecies}` above `interface Node` with a `@bidirekt field` on `id`, writes `Node` as `type: union`, with `id` in its `properties` and `User` and `Pet` in its `members`. A member's schema holds only the fields read on its own type: a member class that extends `Node` would repeat `id`. A schema with a `union` and no field writes only the `members`, a named union like `{ union: {...}, name }`. `union=` goes above a class, an interface or an object type, never above an enum.
 
@@ -623,7 +635,7 @@ A call that reads a GraphQL interface both on the interface and on the types tha
 
 A `union` names each schema of the field's union once, by one key, and nothing else; a tag names each member by its name in the contract, never a list or a map. It applies to the union of the field, of its items or of its values (`Array<Card | Pix>`), and `null` and `undefined` in the type still make them `nullable` or `optional`.
 
-In a GraphQL contract, `@BidirektGraphqlField` takes the place of `@BidirektField` on a field that needs GraphQL's own options, and `@bidirekt graphql field` that of `@bidirekt field`. They take the options above, plus `scalar: 'DateTime'`, a custom scalar that replaces the field's type and is written as `type: scalar, name: DateTime`, and `arguments: ReviewsArgs`, the schema of the arguments the call passes to the field, as `first` in `reviews(first: 10)`. In a tag, `scalar=DateTime` and `arguments=ReviewsArgs`. A field takes one of the two, never both.
+In a GraphQL contract, `@BidirektGraphqlField` takes the place of `@BidirektField` on a field that needs GraphQL's own options, and `@bidirekt graphql field` that of `@bidirekt field`. They take the options above, plus `scalar: 'DateTime'`, a scalar that replaces the field's type and is written as `type: scalar, name: DateTime`, a custom one or a built-in `ID`, `String`, `Int`, `Float` or `Boolean`, and `arguments: ReviewsArgs`, the schema of the arguments the call passes to the field, as `first` in `reviews(first: 10)`. In a tag, `scalar=DateTime` and `arguments=ReviewsArgs`. A field takes one of the two, never both.
 
 A call that reads the type name declares a field `__typename` with the names it reads as a string literal type, `__typename: 'Pet'` or `__typename: 'Pet' | 'Toy'`, with `@BidirektField` or `@bidirekt field`. It is written as `type: enum` with `members: ["Pet", "Toy"]`, and breaks when the provider renames a type the call reads.
 
@@ -655,6 +667,7 @@ A declared `type` is the whole type of the field, whatever TypeScript says: a pr
 - A schema is named after its class, interface or object type; `name` gives it another name in the contract. An anonymous class (`export default class`) needs a `name`.
 - Every schema is written, even one no handler references. Two schemas with the same name in the contract stop `generate`; give one of them a `name`.
 - A schema without a field or a `union` stops `generate`, and so does `@bidirekt schema` above an object type that is only an index signature: that is a map, used as a field's type.
+- In a GraphQL contract, `graphqlType` names the GraphQL type a schema stands for, when the call depends on it, as the type of a variable does: `@BidirektSchema({ graphqlType: 'Pet' })`, or `graphqlType=Pet` in `@bidirekt schema` above a class, an interface, an object type or a string enum, writes `name: Pet` on the schema, and the call then breaks when the provider renames that type. Without it, a type renamed with the same shape breaks nothing.
 - A string enum used by a field is written as a schema named after it. `@bidirekt schema` above the enum gives it another name with `name=`, and writes it even when no field uses it, so tags can reference it (`@bidirekt response 200 PetStatus`). An enum without string members can't be a schema, and `generate` warns.
 - A schema class takes the annotated fields of its parent classes, whether or not they are schemas; a schema interface takes those of the interfaces it extends, and of all its blocks. A parent `generate` can't read, like a mixin or a utility type (`Omit<Pet, 'secret'>`), stops it: declare the fields in the schema.
 

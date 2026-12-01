@@ -182,11 +182,9 @@ export function consumedToRead(
   const operation: Operation = {
     kind,
     name,
-    returns: { schema, location: returnsLocation },
+    arguments: [argumentsUse ?? null],
+    returns: [{ schema, location: returnsLocation }],
     location,
-  }
-  if (argumentsUse !== undefined) {
-    operation.arguments = argumentsUse
   }
   read.blocks.push({ provider, block: { operations: [operation] } })
 }

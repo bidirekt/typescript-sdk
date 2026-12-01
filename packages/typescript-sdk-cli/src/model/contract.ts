@@ -56,4 +56,5 @@ export type NamedSchema = {
   location: SourceLocation
   derived?: true
   vocabulary?: SchemaVocabulary
+  graphqlType?: string
 }

@@ -79,6 +79,7 @@ export type FieldOptions = {
   nullable?: boolean
   declared?: SchemaNode
   extension?: VocabularyExtension
+  graphqlType?: string
 }
 
 export type VocabularyExtension = {
@@ -89,6 +90,7 @@ export type VocabularyExtension = {
 export type TagAnnotations = {
   schemas: Set<SchemaDeclaration>
   unions: Map<SchemaDeclaration, DeclaredUnion>
+  graphqlTypes: Map<SchemaDeclaration, string>
   fields: Map<SchemaMember, TagField>
   malformedFields: Set<SchemaMember>
 }
@@ -118,9 +120,10 @@ type FieldAnnotations = Map<SchemaMember, FieldAnnotation>
 type SchemaClassOptions = {
   name: string
   union?: ts.Expression
+  graphqlType?: string
 }
 
-const schemaOptionKeys = ['name', 'union']
+const schemaOptionKeys = ['name', 'union', 'graphqlType']
 
 const fieldOptionKeys = [
   'name',
@@ -184,6 +187,7 @@ export function sdkReferencesToSchemas(
   }
   const unreadOptions = new Set<SchemaDeclaration>()
   const unionOptions = new Map<SchemaDeclaration, ts.Expression | undefined>()
+  const graphqlTypes = new Map(tags.graphqlTypes)
   for (const [declaration, call] of schemaDecorators) {
     if (tags.schemas.has(declaration)) {
       errors.add({
@@ -201,6 +205,9 @@ export function sdkReferencesToSchemas(
     } else {
       name = declared.name
       unionOptions.set(declaration, declared.union)
+      if (declared.graphqlType !== undefined) {
+        graphqlTypes.set(declaration, declared.graphqlType)
+      }
     }
     if (name !== undefined) {
       context.schemaDeclarations.set(declaration, name)
@@ -260,11 +267,16 @@ export function sdkReferencesToSchemas(
     if (selfMember !== undefined) {
       errors.add(selfMember)
     }
-    schemas.push({
+    const schema: NamedSchema = {
       name,
       node: propertiesToSchemaNode(properties, union),
       location: nodeToLocation(declaration.name ?? declaration),
-    })
+    }
+    const graphqlType = graphqlTypes.get(declaration)
+    if (graphqlType !== undefined) {
+      schema.graphqlType = graphqlType
+    }
+    schemas.push(schema)
   }
   return {
     schemas: [...schemas, ...context.namedSchemas.values()],
@@ -413,6 +425,10 @@ function schemaClassToOptions(
   if (isDiagnostic(name)) {
     return name
   }
+  const graphqlType = literalOptionToName(options, 'graphqlType')
+  if (isDiagnostic(graphqlType)) {
+    return graphqlType
+  }
   const resolved = name ?? declaration.name?.text
   if (resolved === undefined) {
     return {
@@ -421,7 +437,7 @@ function schemaClassToOptions(
       location: nodeToLocation(declaration),
     }
   }
-  return { name: resolved, union: options.get('union') }
+  return { name: resolved, union: options.get('union'), graphqlType }
 }
 
 function declarationToFields(
