@@ -14,8 +14,8 @@ export type SchemaUse = {
 export type Operation = {
   kind: OperationKind
   name: string
-  arguments?: SchemaUse
-  returns: SchemaUse
+  arguments: Array<SchemaUse | null>
+  returns: Array<SchemaUse>
   location: SourceLocation
 }
 

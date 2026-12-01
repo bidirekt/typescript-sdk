@@ -147,6 +147,38 @@ case $output in
     ;;
 esac
 
+joined_consumer=graphql-type-names
+joined_participant=e2e_$(printf '%s' "$joined_consumer" | tr - _)
+if output=$(cli can-i-deploy "$joined_participant" --version 1 --environment production); then
+  echo "FAIL $joined_consumer can be deployed against $provider"
+  printf '%s\n' "$output" | sed 's/^/  /'
+  exit 1
+fi
+
+# Two handlers read query pet: only the one reading nickname, which the provider lacks, breaks; the declared type names Pet, ID and Int match.
+expected_joined_break="petstore_api (1, deployed):
+  PetNickname.nickname — $joined_participant reads it, but petstore_api doesn't provide it
+    → $joined_participant: stop reading it
+    → petstore_api: provide it
+      · query pet returns at \"\$.nickname\""
+case $output in
+  *PetSummary* | *PetArgs* | *Query.petCount*)
+    echo "FAIL $joined_consumer against $provider: a handler that reads only provided types and fields breaks"
+    printf '%s\n' "$output" | sed 's/^/  /'
+    exit 1
+    ;;
+  *"$expected_joined_break"*)
+    echo "ok $joined_consumer cannot be deployed against $provider"
+    ;;
+  *)
+    echo "FAIL $joined_consumer against $provider: expected the break"
+    printf '%s\n' "$expected_joined_break" | sed 's/^/  /'
+    echo "got"
+    printf '%s\n' "$output" | sed 's/^/  /'
+    exit 1
+    ;;
+esac
+
 typename_consumer=graphql-consumer-typename
 typename_participant=e2e_$(printf '%s' "$typename_consumer" | tr - _)
 if ! output=$(cli can-i-deploy "$typename_participant" --version 1 --environment production); then

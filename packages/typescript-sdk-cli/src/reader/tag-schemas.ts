@@ -56,9 +56,9 @@ const fieldKeys = Object.keys(optionUsages)
 
 export const blockFieldKeys = fieldKeys.filter((key) => key !== 'name')
 
-const schemaKeys = ['name', 'union']
+const schemaKeys = ['name', 'union', 'graphqlType']
 
-const enumSchemaKeys = ['name']
+const enumSchemaKeys = ['name', 'graphqlType']
 
 const unionPattern = /^\{([^{}]*)\}$/
 
@@ -72,6 +72,7 @@ export function taggedCommentsToSchemaTags(
   const read: ReadTagSchemas = {
     schemas: new Set(),
     unions: new Map(),
+    graphqlTypes: new Map(),
     fields: new Map(),
     malformedFields: new Set(),
     errors: [],
@@ -193,7 +194,7 @@ function schemaTagToName(
     return
   }
   if (ts.isEnumDeclaration(element)) {
-    enumTagToSchema(tag, element, options.name, context, read, taggedSchemas)
+    enumTagToSchema(tag, element, options, context, read, taggedSchemas)
     return
   }
   const name = options.name ?? element.name?.text
@@ -206,6 +207,9 @@ function schemaTagToName(
     return
   }
   context.schemaDeclarations.set(element, name)
+  if (options.graphqlType !== undefined) {
+    read.graphqlTypes.set(element, options.graphqlType)
+  }
   if (options.declared?.type === 'union') {
     read.unions.set(element, {
       members: options.declared.members,
@@ -224,7 +228,7 @@ function elementToSchemaKeys(element: ts.Node): Array<string> {
 function enumTagToSchema(
   tag: CommentTag,
   element: ts.EnumDeclaration,
-  declared: string | undefined,
+  { name, graphqlType }: FieldOptions,
   context: SchemaContext,
   read: ReadTagSchemas,
   taggedSchemas: Set<ts.Node | ts.Symbol>,
@@ -241,7 +245,7 @@ function enumTagToSchema(
     return
   }
   taggedSchemas.add(symbol)
-  const schema = enumToNamedSchema(symbol, declared ?? symbol.name, context)
+  const schema = enumToNamedSchema(symbol, name ?? symbol.name, context)
   if (isDiagnostic(schema)) {
     read.errors.push({ ...schema, location: tag.location })
   } else if (schema === undefined) {
@@ -249,6 +253,8 @@ function enumTagToSchema(
       message: `"@bidirekt schema" is above enum "${symbol.name}", which has no string members, so it is not read: make its members strings`,
       location: tag.location,
     })
+  } else if (graphqlType !== undefined) {
+    schema.graphqlType = graphqlType
   }
 }
 
@@ -395,11 +401,12 @@ export function argumentsToOptions(
         options[key] = value === 'true'
         break
       }
-      case 'name': {
+      case 'name':
+      case 'graphqlType': {
         if (value === '') {
           return usage
         }
-        options.name = value
+        options[key] = value
         break
       }
       case 'description': {

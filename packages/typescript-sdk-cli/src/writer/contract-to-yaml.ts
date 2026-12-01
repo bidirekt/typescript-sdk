@@ -69,7 +69,11 @@ function schemasToYaml(schemas: Array<NamedSchema>): YAMLMap {
   const named = new YAMLMap()
   const sorted = [...schemas].sort((a, b) => compareBytes(a.name, b.name))
   for (const schema of sorted) {
-    named.add(new Pair(schema.name, nodeToYaml(schema.node, schema.vocabulary)))
+    const fields = nodeToYaml(schema.node, schema.vocabulary)
+    if (schema.graphqlType !== undefined) {
+      fields.items.splice(1, 0, new Pair('name', schema.graphqlType))
+    }
+    named.add(new Pair(schema.name, fields))
   }
   return named
 }
