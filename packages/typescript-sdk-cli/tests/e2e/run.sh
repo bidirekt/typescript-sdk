@@ -44,6 +44,16 @@ compose up -d --wait
 BIDIREKT_API_KEY=$(compose run --rm -T setup </dev/null)
 export BIDIREKT_API_KEY
 
+# Names the participant of the fixture $1: the fixture name, cut to the broker's 42-character limit with a checksum that keeps it unique.
+participant_for() {
+  if [ ${#1} -le 42 ]; then
+    printf '%s' "$1"
+    return
+  fi
+  head=$(printf '%s' "$1" | cut -c1-31)
+  printf '%s-%s' "${head%-}" "$(printf '%s' "$1" | cksum | cut -d' ' -f1)"
+}
+
 # Generates the fixture's contracts/generated.yaml, then publishes from the fixture's folder: contracts/ alone, or with the subgraph's SDL.
 publish() {
   fixture=$1
@@ -60,7 +70,7 @@ published=0
 rejected=0
 for expected in "$fixtures"/*/expected.yaml; do
   fixture=$(basename "$(dirname "$expected")")
-  participant=e2e_$(printf '%s' "$fixture" | tr - _)
+  participant=$(participant_for "$fixture")
 
   if output=$(cli create-participant "$participant") &&
     output=$(publish "$fixture" --participant "$participant" --version 1); then
@@ -78,7 +88,7 @@ echo "$published published, $rejected rejected"
 
 provider=graphql-graph-only
 consumer=graphql-consumer-handlers
-consumer_participant=e2e_$(printf '%s' "$consumer" | tr - _)
+consumer_participant=$(participant_for "$consumer")
 if ! output=$(cli create-environment production) ||
   ! output=$(cli create-participant petstore_api) ||
   ! output=$(publish "$provider" --participant petstore_api --version 1) ||
@@ -117,7 +127,7 @@ case $output in
 esac
 
 enum_consumer=graphql-returns-enum
-enum_participant=e2e_$(printf '%s' "$enum_consumer" | tr - _)
+enum_participant=$(participant_for "$enum_consumer")
 if output=$(cli can-i-deploy "$enum_participant" --version 1 --environment production); then
   echo "FAIL $enum_consumer can be deployed against $provider"
   printf '%s\n' "$output" | sed 's/^/  /'
@@ -148,7 +158,7 @@ case $output in
 esac
 
 joined_consumer=graphql-type-names
-joined_participant=e2e_$(printf '%s' "$joined_consumer" | tr - _)
+joined_participant=$(participant_for "$joined_consumer")
 if output=$(cli can-i-deploy "$joined_participant" --version 1 --environment production); then
   echo "FAIL $joined_consumer can be deployed against $provider"
   printf '%s\n' "$output" | sed 's/^/  /'
@@ -180,7 +190,7 @@ case $output in
 esac
 
 typename_consumer=graphql-consumer-typename
-typename_participant=e2e_$(printf '%s' "$typename_consumer" | tr - _)
+typename_participant=$(participant_for "$typename_consumer")
 if ! output=$(cli can-i-deploy "$typename_participant" --version 1 --environment production); then
   echo "FAIL $typename_consumer cannot be deployed against $provider"
   printf '%s\n' "$output" | sed 's/^/  /'
