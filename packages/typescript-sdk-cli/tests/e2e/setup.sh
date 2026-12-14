@@ -46,7 +46,7 @@ if ! created=$(curl -fsS --max-time 5 -b "$cookies" \
   exit 1
 fi
 
-key=$(printf '%s\n' "$created" | sed -n 's/.*<input class="copy" type="text" readonly value="\([^"]*\)".*/\1/p')
+key=$(printf '%s\n' "$created" | sed -n 's/.*<input class="copy"[^>]* value="\([^"]*\)".*/\1/p')
 if [ -z "$key" ]; then
   echo "found no API key in the page $broker/profile/api-keys/new answered" >&2
   exit 1
