@@ -13,6 +13,7 @@ export function contractToYaml(
   protocols: ReadonlyArray<ProtocolModule>,
 ): string {
   const root = new YAMLMap()
+  root.add(new Pair('contract', 'bidirekt'))
   if (contract.provides.size > 0) {
     root.add(new Pair('provides', blocksToYaml(contract.provides, protocols)))
   }
