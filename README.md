@@ -4,7 +4,7 @@
 
 In Bidirekt, each side of an integration declares in a contract file what it provides and what it consumes. This SDK writes that file from TypeScript and JavaScript code: you annotate the schemas and the handlers that provide or consume each resource, run `generate`, and get `contracts/generated.yaml`, ready for `bidirekt validate` and `bidirekt publish`. It comes in two packages: `@bidirekt/typescript-sdk`, the decorators your code imports, and `@bidirekt/typescript-sdk-cli`, the `generate` command.
 
-Once a service adopts the SDK, every resource and schema it provides or consumes is annotated in its code, and `contracts/generated.yaml` is its contract file. Beside an OpenAPI, the SDK writes no `provides.rest`: the OpenAPI document in `contracts/` is the service's REST provider contract, and `generated.yaml` still declares `consumes` and `provides.graphql`. A subgraph also publishes its own GraphQL schema beside it, which the SDK never writes: see The `generate` command.
+Once a service adopts the SDK, every resource and schema it provides or consumes is annotated in its code, and `contracts/generated.yaml` is its contract file. Beside an OpenAPI, the service annotates no REST provides in its code, so `generated.yaml` carries no `provides.rest`, still `consumes` and `provides.graphql`: the OpenAPI document in `contracts/` is the service's REST provider contract. A subgraph also publishes its own GraphQL schema beside it, which the SDK never writes: see The `generate` command.
 
 ## Installation
 
