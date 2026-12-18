@@ -37,7 +37,7 @@ services:
       - ./setup.sh:/setup.sh:ro
 
   cli:
-    image: ghcr.io/bidirekt/cli:0.9.0
+    image: ghcr.io/bidirekt/cli:0.9.1
     profiles: [cli]
     network_mode: service:broker
     environment:
