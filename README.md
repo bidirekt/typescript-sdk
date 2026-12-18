@@ -20,7 +20,7 @@ With decorators, your app imports them at runtime, so install them as a regular 
 npm install @bidirekt/typescript-sdk
 ```
 
-Their types need TypeScript 5.0 or later. GraphQL contracts need the Bidirekt CLI and broker 0.4.0 or later, and `__typename` the broker 0.5.0. `bidirekt validate` and `bidirekt publish` without file arguments need the CLI 0.5.0.
+Their types need TypeScript 5.0 or later. GraphQL contracts need the Bidirekt CLI and broker 0.4.0 or later, and `__typename` the broker 0.5.0. `bidirekt validate` and `bidirekt publish` without file arguments need the CLI 0.5.0. The file starts with `contract: bidirekt`, which needs the broker 0.10.0 or later.
 
 ## Quickstart
 
