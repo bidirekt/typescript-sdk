@@ -29,7 +29,7 @@ services:
       retries: 15
 
   setup:
-    image: curlimages/curl:8.23.0
+    image: curlimages/curl:8.24.0
     profiles: [setup]
     network_mode: service:broker
     entrypoint: [sh, /setup.sh]
